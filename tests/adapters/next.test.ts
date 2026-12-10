@@ -234,7 +234,7 @@ describe('withUploader — form path', () => {
     // multer v2 with .array('avatar') throws LIMIT_UNEXPECTED_FILE for the "files" field
     expect(res.status).toBe(422);
     expect(capturedError).not.toBeNull();
-    expect((capturedError as unknown as Error).message).toMatch(/unexpected field/i);
+    expect(capturedError).toMatchObject({ code: 'LIMIT_UNEXPECTED_FILE', field: 'files' });
   });
 });
 
