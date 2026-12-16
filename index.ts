@@ -22,7 +22,7 @@
  * THE SOFTWARE.
  */
 
-import { Uploader } from './lib/express-uploader';
+import { Uploader, normalizeResult } from './lib/express-uploader';
 export type {
   FileObject,
   SafeNameCallback,
@@ -33,13 +33,15 @@ export type {
 
 // Export for ES6 modules
 export default Uploader;
-export { Uploader };
+export { Uploader, normalizeResult };
 
 const commonJsExport = Uploader as typeof Uploader & {
   Uploader: typeof Uploader;
+  normalizeResult: typeof normalizeResult;
   default: typeof Uploader;
 };
 
 commonJsExport.Uploader = Uploader;
+commonJsExport.normalizeResult = normalizeResult;
 commonJsExport.default = Uploader;
 module.exports = commonJsExport;

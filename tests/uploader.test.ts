@@ -3,8 +3,13 @@ import { createRequire } from 'module';
 import * as os from 'os';
 import * as path from 'path';
 import { Readable } from 'stream';
-import { afterEach, describe, expect, it } from 'vitest';
-import { Uploader, UploadResult } from '../lib/express-uploader';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import {
+  Uploader,
+  UploadResult,
+  normalizeResult,
+  warnIfDefaultDirsInNodeModules,
+} from '../lib/express-uploader';
 
 const requireFromTest = createRequire(__filename);
 
@@ -468,5 +473,130 @@ describe('Uploader', () => {
     expect(fs.readFileSync(path.join(root, 'public', 'files', 'single.txt'), 'utf8')).toBe(
       'one shot'
     );
+  });
+});
+
+describe('upload() promise API', () => {
+  it('resolves to an array on the form path', async () => {
+    const root = createTempRoot();
+    const uploader = createUploader(root);
+    const sourcePath = writeUploadSource(root, 'p.txt', 'promise');
+    const req = createRequest({
+      f: { path: sourcePath, name: 'p.txt', size: 7, type: 'text/plain' },
+    });
+
+    const result = await uploader.upload(req);
+
+    expect(Array.isArray(result)).toBe(true);
+    expect((result as UploadResult[])[0]).toMatchObject({ name: 'p.txt', success: true });
+  });
+
+  it('resolves to a single error result when no files are sent', async () => {
+    const root = createTempRoot();
+    const result = await createUploader(root).upload(createRequest());
+
+    expect(Array.isArray(result)).toBe(false);
+    expect(result).toMatchObject({ error: 'Not files found!' });
+  });
+
+  it('never rejects when uploadFile throws', async () => {
+    const root = createTempRoot();
+    const uploader = createUploader(root);
+    vi.spyOn(uploader, 'uploadFile').mockImplementation(() => {
+      throw new Error('boom');
+    });
+
+    const result = await uploader.upload(createRequest());
+
+    expect(result).toMatchObject({ success: false, error: 'boom' });
+  });
+});
+
+describe('normalizeResult', () => {
+  const single: UploadResult = {
+    originalName: 'a.txt',
+    name: 'a.txt',
+    size: 1,
+    type: 'text/plain',
+    destinationDir: '/d/',
+    url: '/files/a.txt',
+    thumbnails: [],
+    thumbnailObj: {},
+    success: true,
+  };
+
+  it('returns arrays as is', () => {
+    const arr = [single];
+    expect(normalizeResult(arr)).toBe(arr);
+  });
+
+  it('wraps a single result', () => {
+    expect(normalizeResult(single)).toEqual([single]);
+  });
+
+  it('converts a FileObject error into a failed result', () => {
+    const [res] = normalizeResult({ name: 'b.txt', size: 5, type: 'x', error: 'bad' });
+    expect(res).toMatchObject({
+      originalName: 'b.txt',
+      name: '',
+      size: 0,
+      success: false,
+      error: 'bad',
+      thumbnails: [],
+    });
+  });
+});
+
+describe('early config checks', () => {
+  it('warns once when default dirs are inside node_modules', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const base = path.join(path.sep, 'app', 'node_modules', 'express-uploader', 'dist', 'lib');
+
+    expect(warnIfDefaultDirsInNodeModules({ tmpDir: '/t' }, base)).toBe(true);
+    expect(warnIfDefaultDirsInNodeModules({}, base)).toBe(false);
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(String(warn.mock.calls[0][0])).toContain('Set uploadDir/tmpDir/publicDir explicitly');
+    warn.mockRestore();
+  });
+
+  it('does not warn outside node_modules or when all dirs are set', () => {
+    expect(warnIfDefaultDirsInNodeModules({}, path.join(path.sep, 'app', 'lib'))).toBe(false);
+    expect(
+      warnIfDefaultDirsInNodeModules(
+        { tmpDir: '/a', publicDir: '/b', uploadDir: '/c' },
+        path.join(path.sep, 'node_modules', 'x')
+      )
+    ).toBe(false);
+  });
+
+  it('fails image files with "GraphicsMagick not found" when gm is unavailable', async () => {
+    const root = createTempRoot();
+    const uploader = createUploader(root, { resize: true });
+    vi.spyOn(uploader, 'hasGraphicsMagick').mockReturnValue(false);
+    const sourcePath = writeUploadSource(root, 'pic.png', 'not really a png');
+    const req = createRequest({
+      pic: { path: sourcePath, name: 'pic.png', size: 16, type: 'image/png' },
+    });
+
+    const [file] = (await uploader.upload(req)) as UploadResult[];
+
+    expect(file.success).toBe(false);
+    expect(file.error?.startsWith('GraphicsMagick not found')).toBe(true);
+    expect(fs.existsSync(path.join(root, 'public', 'files', 'pic.png'))).toBe(false);
+  });
+
+  it('does not require gm for non-image files even when resize is on', async () => {
+    const root = createTempRoot();
+    const uploader = createUploader(root, { resize: true });
+    const spy = vi.spyOn(uploader, 'hasGraphicsMagick').mockReturnValue(false);
+    const sourcePath = writeUploadSource(root, 'n.txt', 'text');
+    const req = createRequest({
+      n: { path: sourcePath, name: 'n.txt', size: 4, type: 'text/plain' },
+    });
+
+    const [file] = (await uploader.upload(req)) as UploadResult[];
+
+    expect(file.success).toBe(true);
+    expect(spy).not.toHaveBeenCalled();
   });
 });
