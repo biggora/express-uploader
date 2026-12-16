@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.2.0 - 2026-12-16
+
+- Added `Uploader#upload()`, a Promise-based API alongside the callback-based `uploadFile()`.
+- Added `normalizeResult()` to normalize the form and XHR callback shapes into a consistent result.
+- Added early configuration checks: a missing GraphicsMagick binary now yields a per-file error, and default directories inside `node_modules` trigger a warning.
+- Added agent-oriented documentation: `AGENTS.md`, `llms.txt` and `llms-full.txt`.
+- Added the `check:pack` script to verify the published package contents.
+- Added `typesVersions` so `express-uploader/nest` and `express-uploader/next` resolve types.
+- Changed the README: fixed examples and documented limits.
+- Removed stale build artifacts and ad-hoc compatibility scripts.
+
 ## 1.1.6 - 2026-12-11
 
 - Remediated December dependency vulnerabilities, including the `body-parser` update.

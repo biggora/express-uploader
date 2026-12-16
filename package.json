@@ -1,7 +1,7 @@
 {
   "name": "express-uploader",
   "description": "Express / Connect file-upload middleware with optional GraphicsMagick resize, crop and thumbnail generation. Ships TypeScript declarations.",
-  "version": "1.1.6",
+  "version": "1.2.0",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {
@@ -25,6 +25,16 @@
     },
     "./package.json": "./package.json"
   },
+  "typesVersions": {
+    "*": {
+      "nest": [
+        "dist/lib/adapters/nest.d.ts"
+      ],
+      "next": [
+        "dist/lib/adapters/next.d.ts"
+      ]
+    }
+  },
   "files": [
     "dist/index.js",
     "dist/index.js.map",
@@ -32,7 +42,11 @@
     "dist/index.d.ts.map",
     "dist/lib/**/*",
     "dist/lib/adapters/**/*",
-    "README.md"
+    "README.md",
+    "AGENTS.md",
+    "llms.txt",
+    "llms-full.txt",
+    "LICENSE"
   ],
   "scripts": {
     "test": "vitest run",
@@ -43,6 +57,7 @@
     "lint": "eslint \"{lib,tests,examples}/**/*.{ts,tsx}\"",
     "lint:fix": "npm run lint -- --fix",
     "typecheck": "tsc --noEmit",
+    "check:pack": "node scripts/check-pack.mjs",
     "prepare": "npm run build",
     "prepublishOnly": "npm run build"
   },
@@ -69,7 +84,14 @@
     "file-upload",
     "typescript",
     "graphicsmagick",
-    "thumbnails"
+    "thumbnails",
+    "nestjs",
+    "nextjs",
+    "image-resize",
+    "thumbnail",
+    "gm",
+    "ai-agents",
+    "llms-txt"
   ],
   "license": "MIT",
   "engines": {
