@@ -1,0 +1,264 @@
+# express-uploader — complete reference
+
+> File-upload middleware for Express, Connect, NestJS, Next.js (Pages Router) and TrinteJS. It takes files already parsed by an upstream multipart parser (e.g. multer) on `req.files`, validates them, gives them a safe name, moves them from the temp directory to `uploadDir`, and optionally resizes, crops and makes thumbnails of images with GraphicsMagick. It also supports a raw XHR streaming path. Callback and Promise APIs. TypeScript types included.
+
+- npm: https://www.npmjs.com/package/express-uploader
+- GitHub: https://github.com/biggora/express-uploader
+- License: MIT. Node.js >= 18.
+
+## 1. When to use / when not
+
+Use it for: local-disk uploads in Express, Connect, NestJS (`@nestjs/platform-express`), Next.js Pages Router, TrinteJS, with safe names, optional size/type validation and optional image processing.
+
+Do not use it for: S3/GCS/Azure storage; Next.js App Router; parsing multipart bodies itself (an upstream parser must fill `req.files`); image processing without the GraphicsMagick `gm` binary.
+
+## 2. Install
+
+    npm install express-uploader multer            # Express / Connect
+    npm install express-uploader                   # NestJS; peers: @nestjs/common @nestjs/core @nestjs/platform-express reflect-metadata
+    npm install express-uploader multer next       # Next.js Pages Router
+
+GraphicsMagick (`gm` CLI on PATH) is needed only when `resize`, `crop` or `thumbnails` is enabled.
+
+Entry points:
+
+- `express-uploader`: default export `Uploader`; named `Uploader`, `normalizeResult`; types `UploaderOptions`, `UploadResult`, `FileObject`, `UploadCallback`, `SafeNameCallback`. `require('express-uploader')` returns the `Uploader` class.
+- `express-uploader/nest`: `UploaderModule`, `UploaderService`, `UPLOADER_OPTIONS`, `UPLOADER_INSTANCE`, `UploaderModuleAsyncOptions`.
+- `express-uploader/next`: `withUploader`, `WithUploaderOptions`.
+
+## 3. API
+
+```ts
+class Uploader {
+  constructor(options?: UploaderOptions);
+  settings: /* merged options */;
+
+  // Promise API. Never rejects; failures are `success: false` + `error`.
+  upload(req: UploaderRequest): Promise<UploadResult | UploadResult[]>;
+
+  // Callback API. `done` is called exactly once and never receives an Error.
+  uploadFile(req: UploaderRequest, done: (result: UploadResult | UploadResult[] | FileObject) => void): void;
+
+  // Deletes uploadDir/<sanitized name>; missing files are ignored.
+  removeFile(filename: string, callback?: () => void): void;
+
+  // Whether the `gm` binary can be executed (checked once per process).
+  hasGraphicsMagick(): boolean;
+}
+
+// Always returns an array: array -> as is; single UploadResult -> [it]; FileObject error shape -> one failed UploadResult.
+function normalizeResult(data: UploadResult | UploadResult[] | FileObject): UploadResult[];
+```
+
+`UploaderRequest` is any request with `files`, `xhr`, `header(name)`, `on(event, listener)` and `pipe(dest)`: an Express request qualifies.
+
+NestJS:
+
+```ts
+UploaderModule.forRoot(options: UploaderOptions): DynamicModule;
+UploaderModule.forRootAsync(opts: { imports?: ...; inject?: ...; useFactory: (...args: unknown[]) => UploaderOptions | Promise<UploaderOptions> }): DynamicModule;
+UploaderService.upload(req: express.Request): Promise<UploadResult[] | UploadResult | FileObject>; // never rejects; result passed through unchanged
+UploaderService.uploader: Uploader; // e.g. for removeFile
+```
+
+Next.js (Pages Router):
+
+```ts
+withUploader(options?: WithUploaderOptions): NextApiHandler;
+// WithUploaderOptions = UploaderOptions & {
+//   onSuccess?(result, req, res): void | Promise<void>;   // default: res.status(200).json(result)
+//   onError?(err: Error, req, res): void | Promise<void>; // default: res.status(500).json({ error: err.message })
+//   multerLimits?: multer limits;                          // passed to multer({ limits })
+//   fieldName?: string;                                    // upload.array(fieldName); omitted -> upload.any()
+// }
+```
+
+Only POST and PUT are accepted (others: 405 with `Allow: POST, PUT`). The route needs `export const config = { api: { bodyParser: false } }`. `tmpDir` defaults to `os.tmpdir()/express-uploader`.
+
+## 4. Options (defaults from `defaultOptions`)
+
+| Option          | Type                              | Default                                   | Notes                                                                                                           |
+| --------------- | --------------------------------- | ----------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| debug           | boolean                           | false                                     | Verbose `console.log`.                                                                                          |
+| safeName        | boolean                           | true                                      | Strip path/leading dots, number collisions (`name_1.ext`). If false, stored name comes from the temp file name. |
+| validate        | boolean                           | false                                     | Enables minFileSize / maxFileSize / acceptFileTypes. Limits are OFF unless true.                                |
+| quality         | number                            | 80                                        | Quality for resize/crop and single-number thumbnails.                                                           |
+| thumbnails      | boolean                           | false                                     | Needs gm.                                                                                                       |
+| thumbToSubDir   | boolean                           | false                                     | true: `uploadDir/<WxH>/<name>`; false: `uploadDir/thumb_<WxH>_<name>`.                                          |
+| tmpDir          | string                            | `<package>/dist/lib/tmp`                  | Inside node_modules: set explicitly.                                                                            |
+| publicDir       | string                            | `<package>/dist/lib/public`               | Inside node_modules: set explicitly.                                                                            |
+| uploadDir       | string                            | `<package>/dist/lib/public/files`         | Inside node_modules: set explicitly.                                                                            |
+| uploadUrl       | string                            | `/files/`                                 | Trailing `/` added if missing.                                                                                  |
+| maxPostSize     | number                            | 11000000 (about 11 MB)                    | Total bytes, raw XHR path only. Falsy disables.                                                                 |
+| minFileSize     | number                            | 1                                         | Bytes; with validate.                                                                                           |
+| maxFileSize     | number                            | 10000000 (about 10 MB)                    | Bytes per file; with validate. Falsy disables.                                                                  |
+| acceptFileTypes | RegExp                            | `/.+/i`                                   | Tested against the file name; with validate.                                                                    |
+| imageTypes      | RegExp                            | `/\.(gif\|jpe?g\|png)$/i`                 | Which files count as images for gm.                                                                             |
+| inlineFileTypes | RegExp                            | `/\.(gif\|jpe?g\|png)$/i`                 | Not used by the middleware itself.                                                                              |
+| thumbSizes      | Array<number \| [number, number]> | `[[100, 100]]`                            | Number = width only.                                                                                            |
+| resize          | boolean                           | false                                     | Needs gm. Resize images to `newSize`.                                                                           |
+| newSize         | [number, number]                  | `[800, 600]`                              | Height 0 = scale by width only.                                                                                 |
+| crop            | boolean                           | false                                     | Needs gm. Ignored when `resize` is true.                                                                        |
+| coordinates     | {width, height, x, y}             | `{ width: 800, height: 600, x: 0, y: 0 }` | Crop region in pixels.                                                                                          |
+| osSep           | string                            | (none)                                    | Deprecated, unused.                                                                                             |
+
+## 5. Result types
+
+```ts
+interface UploadResult {
+  originalName: string; // sanitized client name
+  name: string; // stored name
+  size: number;
+  type: string; // MIME from the parser; '' on XHR path
+  destinationDir: string;
+  url: string; // uploadUrl + name
+  thumbnails: string[]; // in thumbSizes order; empty unless thumbnails: true
+  thumbnailObj: { [key: string]: string }; // '100_100' or '200' -> url
+  success?: boolean; // true stored, false failed (may be undefined on early errors)
+  error?: string; // e.g. 'File is too small', 'File is too big', 'Filetype not allowed',
+  //   'Not files found!', 'Invalid upload headers', 'Image processing failed.',
+  //   'Error accessing upload directory', 'GraphicsMagick not found: ...'
+}
+```
+
+| Request                                           | Result of `uploadFile` callback / `upload()`                    | `normalizeResult` |
+| ------------------------------------------------- | --------------------------------------------------------------- | ----------------- |
+| Multipart parsed upstream, >= 1 file on req.files | `UploadResult[]` (one per file, also for a single file)         | same array        |
+| Raw XHR stream (`req.xhr`, no `req.files`)        | one `UploadResult` (`success: false` + `error` on failure)      | `[result]`        |
+| No files                                          | one `UploadResult` with `error: 'Not files found!'`             | `[result]`        |
+| `uploadDir` unreadable                            | one `UploadResult`, `error: 'Error accessing upload directory'` | `[result]`        |
+
+Raw XHR path: runs when `req.xhr` is true and `req.files` is empty. Body = file bytes; headers `x-file-name` and numeric `x-file-size` required (else `Invalid upload headers`).
+
+## 6. Recipes
+
+### Express + multer
+
+```ts
+import path from 'node:path';
+import express from 'express';
+import multer from 'multer';
+import Uploader, { normalizeResult } from 'express-uploader';
+
+const tmpDir = path.join(__dirname, 'tmp');
+const uploadDir = path.join(__dirname, 'public', 'files');
+
+const uploader = new Uploader({
+  tmpDir,
+  uploadDir,
+  uploadUrl: '/files/',
+  validate: true,
+  maxFileSize: 5 * 1024 * 1024,
+  acceptFileTypes: /\.(png|jpe?g|gif|pdf)$/i,
+});
+
+const app = express();
+app.use('/files', express.static(uploadDir));
+
+app.post('/upload', multer({ dest: tmpDir }).any(), async (req, res) => {
+  const files = normalizeResult(await uploader.upload(req));
+  res.status(files.every((f) => f.success) ? 201 : 400).json({ files });
+});
+
+app.listen(3000);
+```
+
+### NestJS
+
+```ts
+// app.module.ts
+import { Module } from '@nestjs/common';
+import { UploaderModule } from 'express-uploader/nest';
+import { UploadController } from './upload.controller';
+
+@Module({
+  imports: [
+    UploaderModule.forRoot({
+      tmpDir: '/tmp/uploads',
+      uploadDir: '/var/www/files',
+      uploadUrl: '/files/',
+      validate: true,
+      maxFileSize: 5 * 1024 * 1024,
+    }),
+  ],
+  controllers: [UploadController],
+})
+export class AppModule {}
+
+// upload.controller.ts
+import { Controller, Post, Req, UseInterceptors } from '@nestjs/common';
+import { FilesInterceptor } from '@nestjs/platform-express';
+import type { Request as ExpressRequest } from 'express';
+import { normalizeResult } from 'express-uploader';
+import { UploaderService } from 'express-uploader/nest';
+
+@Controller('upload')
+export class UploadController {
+  constructor(private readonly uploader: UploaderService) {}
+
+  @Post()
+  @UseInterceptors(FilesInterceptor('files', 10))
+  async handle(@Req() req: ExpressRequest) {
+    return { files: normalizeResult(await this.uploader.upload(req)) };
+  }
+}
+```
+
+### Next.js Pages Router
+
+```ts
+// pages/api/upload.ts
+import { withUploader } from 'express-uploader/next';
+
+export const config = { api: { bodyParser: false } };
+
+export default withUploader({
+  uploadDir: './public/files',
+  uploadUrl: '/files/',
+  validate: true,
+  maxFileSize: 5 * 1024 * 1024,
+  multerLimits: { fileSize: 5 * 1024 * 1024 },
+  fieldName: 'files',
+  onSuccess: (result, _req, res) => {
+    res.status(201).json({ ok: true, result });
+  },
+  onError: (err, _req, res) => {
+    res.status(400).json({ ok: false, error: err.message });
+  },
+});
+```
+
+### TrinteJS (callback; reply with Trinte's own `res.send(body, headers, status)`, which is not valid in Express)
+
+```js
+var Uploader = require('express-uploader');
+var uploader = new Uploader({ tmpDir: __dirname + '/tmp', uploadDir: __dirname + '/public/files' });
+uploader.uploadFile(req, function (data) {
+  res.send(JSON.stringify(data), { 'Content-Type': 'text/plain' }, 200);
+});
+```
+
+## 7. Gotchas
+
+- Default `tmpDir`, `publicDir`, `uploadDir` are inside the package folder, i.e. inside `node_modules`. Always pass explicit absolute paths. A one-time `console.warn` is printed when the defaults are used inside `node_modules`.
+- `validate` is false by default: `minFileSize`, `maxFileSize` and `acceptFileTypes` are not enforced until `validate: true`. `acceptFileTypes` checks the file name only.
+- `maxPostSize` applies only to the raw XHR path; cap form uploads in the parser (`multer({ limits })`).
+- The `gm` binary is required for resize, crop and thumbnails. When missing, matching image files get `success: false` and an `error` starting `GraphicsMagick not found`; non-image files are unaffected.
+- A failed thumbnail does not fail the upload; that size is missing from `thumbnails`.
+- The form path always returns an array; the XHR and empty paths return one object. Use `normalizeResult`.
+- `uploadUrl` only builds URLs; serve `uploadDir` yourself.
+- Next.js: Pages Router only; `bodyParser: false` is mandatory.
+
+## 8. Security
+
+- `safeName` (default true) strips path prefixes and leading dots and numbers collisions, which blocks traversal and hidden files. Do not disable it for untrusted input.
+- For public endpoints set `validate: true`, `maxFileSize` and `acceptFileTypes`, and cap request size in the parser.
+- `acceptFileTypes` is a file-name check, not content sniffing.
+
+## 9. Troubleshooting
+
+- `Not files found!`: no parsed files on `req.files`; add `multer(...).any()` before the handler, send `multipart/form-data`.
+- `GraphicsMagick not found`: install GraphicsMagick so `gm version` works, or disable resize/crop/thumbnails.
+- Files under `node_modules/express-uploader/...`: set `uploadDir`, `tmpDir`, `publicDir`.
+- Limits ignored: set `validate: true`.
+- Next.js hangs or empty body: set `api.bodyParser = false`.

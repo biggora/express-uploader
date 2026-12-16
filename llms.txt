@@ -1,0 +1,19 @@
+# express-uploader
+
+> File-upload middleware for Express, Connect, NestJS, Next.js (Pages Router) and TrinteJS. It takes files already parsed by an upstream multipart parser such as multer, validates them, gives them a safe name, moves them into a local upload directory and optionally resizes, crops and thumbnails images with GraphicsMagick. Callback and Promise (`await uploader.upload(req)`) APIs; TypeScript types included. Local disk only: no S3/cloud storage, no Next.js App Router. Always set `tmpDir` and `uploadDir`, and set `validate: true` to enforce size and type limits.
+
+## Docs
+
+- [README](https://github.com/biggora/express-uploader/blob/master/README.md): overview, when to use it, Express/NestJS/Next.js examples, options table, gotchas.
+- [AGENTS.md](https://github.com/biggora/express-uploader/blob/master/AGENTS.md): integration guide for AI agents: decision table, three copy-paste recipes, result shapes, security notes, troubleshooting.
+- [llms-full.txt](https://github.com/biggora/express-uploader/blob/master/llms-full.txt): complete single-page reference: install, API signatures, every option with its default, result types, recipes.
+
+## Links
+
+- [GitHub repository](https://github.com/biggora/express-uploader)
+- [npm package](https://www.npmjs.com/package/express-uploader)
+
+## Optional
+
+- [Adapters blueprint](https://github.com/biggora/express-uploader/blob/master/docs/ADAPTERS_BLUEPRINT.md): design notes for the `express-uploader/nest` and `express-uploader/next` subpaths.
+- [CLAUDE.md](https://github.com/biggora/express-uploader/blob/master/CLAUDE.md): contributor guide for working on the package itself.
