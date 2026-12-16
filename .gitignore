@@ -6,6 +6,6 @@ examples/public/
 specs/
 
 QWEN.md
-/CLAUDE.md
-/AGENTS.md
 /dist/
+examples-dist/
+tests-dist/
