@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.1 - 2026-12-21
+
+- Synchronized dependency ranges and refreshed the lockfile.
+
 ## 1.2.0 - 2026-12-16
 
 - Added `Uploader#upload()`, a Promise-based API alongside the callback-based `uploadFile()`.
